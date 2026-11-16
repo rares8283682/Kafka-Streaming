@@ -83,15 +83,37 @@ Tasks:
 
 ---
 
-## Reflection Questions
+## Reflection Questions & Answers
 
-- Why does Kafka not care about CSV structure?
-- What problems arise from CSV in streaming systems?
-- Why are offsets critical?
+1. **Why does Kafka not care about CSV structure?**
+   - Kafka is fundamentally a byte-in, byte-out distributed commit log. Brokers treat messages as opaque arrays of bytes (`bytes`) and do not interpret formats, column delimitations, or types.
+   - Parsing, deserialization, and schema enforcement are completely decoupled from storage and are left to the producer and consumer applications.
+
+2. **What problems arise from CSV in streaming systems?**
+   - **Lack of types:** All values are transmitted as plain text strings, forcing consumers to guess or manually cast datatypes at runtime.
+   - **Brittle schema evolution:** If columns are added, removed, or reordered without explicit coordination, downstream consumer parsing immediately breaks.
+   - **No schema metadata in messages:** Unlike JSON or Avro, each row does not contain field names or metadata. Escaped commas, quotes, or missing delimiters can easily corrupt data extraction.
+
+3. **Why are offsets critical?**
+   - Offsets provide deterministic, sequential positioning within each partition.
+   - They allow consumers to track exact read progress and commit it to Kafka (`__consumer_offsets`), ensuring reliable restarts (at-least-once or at-most-once semantics).
+   - Offsets enable replayability: consumers can rewind back to offset 0 to reprocess historical events without altering the Kafka cluster.
 
 ---
 
-##  Deliverable
-Submit:
-- Your Python producer and consumer
-- A short explanation of observations
+## Deliverables & Key Observations
+
+- **Producer (`producer_csv.py`):**
+  - Reads `transactions.csv` line by line.
+  - Uses `user_id` as the message key, ensuring all transactions for a given user are routed to the exact same partition.
+  - Streams rows with a steady delay (`time.sleep(0.8)`) to simulate real-time production.
+
+- **Consumer (`consumer_csv.py`):**
+  - Consumes messages from the `transactions` topic.
+  - Tracks partition numbers, message offsets, transaction count, and running total spend.
+  - Handles `None` keys gracefully and blocks waiting for incoming live events.
+
+- **Observations on Partitions, Consumer Groups, and Ordering:**
+  - **Ordering Guarantees:** Kafka guarantees strict FIFO ordering **only within a single partition**. By partitioning on `key=user_id`, per-user transaction order is guaranteed, while distinct users are distributed across partitions for parallel processing.
+  - **Replay Behavior:** Setting `auto_offset_reset="earliest"` or changing `group_id` allows the consumer to replay all historical transactions from offset 0. Setting `auto_offset_reset="latest"` enables live monitoring without historical backlog replay.
+

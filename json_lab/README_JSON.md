@@ -61,15 +61,40 @@ By the end of this lab, you should be able to:
 
 ---
 
-##  Reflection Questions
+## Reflection Questions & Answers
 
-- Why is JSON better than CSV for streaming?
-- What problems does schema evolution introduce?
-- Why is Kafka often used as a source of truth?
+1. **Why is JSON better than CSV for streaming?**
+   - **Self-describing & Explicit:** Each JSON event bundles keys with values, removing reliance on brittle column positional indices.
+   - **Native data types:** Supports nested structures, numbers (`float`, `int`), booleans, and strings without manual string-parsing overhead.
+   - **Resilience to evolution:** Consumers can safely extract desired fields (`event.get("field")`) without breaking if unknown fields are added or existing fields are reordered.
+
+2. **What problems does schema evolution introduce?**
+   - **Backward & forward compatibility:** If producers rename or delete fields, older consumer instances may crash or misinterpret default/null values.
+   - **Data corruption without schema registries:** Without centralized schema validation (such as Confluent Schema Registry with Avro/Protobuf), malformed types (e.g. `"amount": "seven"`) can enter the topic and cause downstream consumer crashes.
+
+3. **Why is Kafka often used as a source of truth?**
+   - **Immutable append-only log:** Once written and acknowledged across replicas, event records cannot be altered or overwritten.
+   - **Durable event sourcing:** Downstream databases, analytical stores, and caches can be rebuilt or re-indexed from scratch by simply replaying Kafka topics from offset 0.
 
 ---
 
-##  Deliverable
-Submit:
-- Updated producers and consumers
-- Explanation of schema decisions
+## Deliverables & Schema Decisions
+
+- **Schema Design:**
+  ```json
+  {
+    "transaction_id": 1,
+    "user_id": 103,
+    "amount": 171.07,
+    "timestamp": "2024-01-01 10:00:20"
+  }
+  ```
+  - `transaction_id`: Integer identifier.
+  - `user_id`: Integer / string identifier, used as the Kafka message `key` to preserve per-user transaction ordering across partitions.
+  - `amount`: Floating point value for continuous balance calculations.
+  - `timestamp`: Standard timestamp string for temporal event tracking.
+
+- **Dirty Data & Error Handling:**
+  - **Producer (`producer_json.py`):** Defensively validates row length and casts types before serializing. Malformed or unparseable lines are caught and logged rather than causing producer crashes.
+  - **Consumer (`consumer_json.py`):** Checks event structure, validates numeric amounts, flags high-value transactions (`amount >= 350.0`), and maintains running transaction summaries.
+
